@@ -1,0 +1,12 @@
+{
+  "name": "Master Duel 戰績記錄器",
+  "short_name": "MD戰績",
+  "description": "Yu-Gi-Oh! Master Duel 手機極速戰績記錄器（離線秒開 PWA）",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#111C1A",
+  "theme_color": "#111C1A",
+  "icons": []
+}

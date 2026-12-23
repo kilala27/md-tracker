@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MD戰績">
+<meta name="theme-color" content="#111C1A" id="metaThemeColor">
+<link rel="manifest" href="./manifest.json">
+<title>Master Duel 戰績記錄器</title>
+<style>
+  :root { --bg:#111C1A; --card:#1A2B27; --ctrl:#253D37; --accent:#10B981; --txt:#F1F5F9; --muted:#94A3B8; }
+  body.mode-ladder { --bg:#101726; --card:#192338; --ctrl:#24324D; --accent:#3B82F6; }
+  body.mode-dc     { --bg:#1A1226; --card:#261B36; --ctrl:#36274C; --accent:#A855F7; }
+  body.mode-rating { --bg:#111C1A; --card:#1A2B27; --ctrl:#253D37; --accent:#10B981; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body {
+    margin:0;
+    padding:calc(12px + env(safe-area-inset-top)) 14px calc(48px + env(safe-area-inset-bottom));
+    background:var(--bg); color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Microsoft JhengHei",sans-serif;
+  }
+  .top { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+  .mode-btn { background:var(--accent); color:#fff; border:none; border-radius:10px; padding:8px 12px; font-weight:700; font-size:14px; cursor:pointer; }
+  .sub-btn { background:var(--ctrl); color:var(--txt); border:none; border-radius:10px; padding:8px 10px; font-size:13px; cursor:pointer; }
+  .today-bar { font-size:12px; color:#FCD34D; font-weight:600; text-align:center; margin-bottom:5px; }
+  .sync-bar { display:flex; justify-content:center; margin-bottom:8px; }
+  .sync-pill { background:var(--card); border:1px solid rgba(255,255,255,0.08); color:var(--muted); border-radius:999px; padding:3px 11px; font-size:11px; cursor:pointer; }
+  .sync-pill.warn { color:#FBBF24; border-color:rgba(251,191,36,0.4); }
+  .sync-pill.ok { color:#34D399; border-color:rgba(52,211,153,0.3); }
+  .card { background:var(--card); border-radius:14px; padding:12px; margin-bottom:10px; }
+  .stats-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; text-align:center; }
+  .stat-k { font-size:11px; color:var(--muted); }
+  .stat-v { font-size:15px; font-weight:700; margin-top:2px; }
+  label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
+  input, select { width:100%; background:var(--ctrl); color:#fff; border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:11px 12px; font-size:16px; outline:none; }
+  .row { display:flex; gap:8px; margin-bottom:10px; }
+  .col { flex:1; position:relative; }
+  .score-row { display:flex; gap:6px; align-items:center; }
+  .nudge { background:var(--ctrl); color:#fff; border:none; border-radius:10px; padding:11px 12px; font-weight:700; font-size:15px; cursor:pointer; }
+  .seg { display:flex; gap:6px; }
+  .seg button { flex:1; padding:12px 0; border:none; border-radius:10px; background:var(--ctrl); color:#cbd5e1; font-size:16px; font-weight:700; cursor:pointer; }
+  .seg button.active-turn { background:var(--accent); color:#fff; }
+  .seg button.active-w { background:#10B981; color:#fff; }
+  .seg button.active-l { background:#EF4444; color:#fff; }
+  .tag-bar { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+  .tag-chip { background:var(--ctrl); color:#cbd5e1; border:none; border-radius:999px; padding:5px 10px; font-size:12px; cursor:pointer; }
+  .submit-btn { width:100%; padding:14px; border:none; border-radius:12px; background:#10B981; color:#fff; font-size:17px; font-weight:700; margin-top:4px; cursor:pointer; }
+  .submit-btn:active { opacity:0.85; }
+  .dd-list { position:absolute; left:0; right:0; top:100%; margin-top:4px; background:#0F172A; border:1px solid var(--accent); border-radius:10px; max-height:220px; overflow-y:auto; z-index:99; display:none; }
+  .dd-item { padding:11px 12px; font-size:15px; border-bottom:1px solid rgba(255,255,255,0.06); }
+  .dd-item:active { background:var(--accent); }
+  .filter-bar { display:flex; gap:6px; align-items:center; margin-bottom:8px; }
+  .filter-bar input { padding:8px 10px; font-size:14px; }
+  .unk-btn { white-space:nowrap; background:var(--ctrl); color:#cbd5e1; border:none; border-radius:10px; padding:8px 10px; font-size:13px; font-weight:700; cursor:pointer; }
+  .unk-btn.active { background:#D97706; color:#fff; }
+  .match-item { display:flex; justify-content:space-between; align-items:center; padding:9px 4px; border-bottom:1px solid rgba(255,255,255,0.06); font-size:14px; }
+  .badge-w { color:#34D399; font-weight:700; } .badge-l { color:#F87171; font-weight:700; }
+  .badge-unk { color:#FCD34D; font-weight:700; }
+  .del-btn { background:transparent; border:none; color:#94A3B8; font-size:16px; padding:4px 8px; cursor:pointer; }
+  .more-btn { width:100%; margin-top:8px; background:var(--ctrl); color:var(--txt); border:none; border-radius:10px; padding:10px; font-size:14px; font-weight:600; cursor:pointer; }
+  .mu-head { display:flex; justify-content:space-between; align-items:center; cursor:pointer; font-size:13px; color:var(--muted); font-weight:600; }
+  .mu-row { display:flex; justify-content:space-between; align-items:center; padding:7px 2px; border-bottom:1px solid rgba(255,255,255,0.06); font-size:13px; }
+  .toast { position:fixed; bottom:calc(18px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); background:#0F172A; color:#fff; padding:10px 18px; border-radius:20px; font-size:14px; border:1px solid var(--accent); display:none; z-index:200; white-space:nowrap; }
+  .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,0.72); display:none; align-items:center; justify-content:center; padding:16px; z-index:150; }
+  .modal { width:100%; max-width:390px; background:var(--card); border:1px solid var(--accent); border-radius:14px; padding:14px; }
+  .hint { font-size:12px; color:var(--muted); line-height:1.5; margin-top:4px; }
+</style>
+</head>
+<body class="mode-rating">
+  <div class="top">
+    <button class="mode-btn" id="modeBtn" onclick="cycleMode()">競等賽模式</button>
+    <span id="monthLbl" style="font-weight:700;font-size:15px;"></span>
+    <div style="display:flex;gap:6px;">
+      <button class="sub-btn" onclick="syncNow(false)" title="手動同步">🔄</button>
+      <button class="sub-btn" onclick="openSettings()" title="設定雲端網址與密鑰">⚙️</button>
+    </div>
+  </div>
+  <div class="today-bar" id="todayBar">本日先攻：0先 0後 ｜ 本日勝率：0W-0L</div>
+  <div class="sync-bar"><button class="sync-pill" id="syncPill" onclick="onSyncPillTap()">⚡ 本機秒開</button></div>
+
+  <div class="card"><div class="stats-grid">
+    <div><div class="stat-k">場次</div><div class="stat-v" id="stTot">0</div></div>
+    <div><div class="stat-k">勝率</div><div class="stat-v" id="stWr">0%</div></div>
+    <div><div class="stat-k">先手勝率</div><div class="stat-v" id="stFwr">0%</div></div>
+    <div><div class="stat-k">後手勝率</div><div class="stat-v" id="stSwr">0%</div></div>
+  </div></div>
+
+  <div class="card">
+    <div style="margin-bottom:10px;">
+      <label id="scoreLbl">競等分數</label>
+      <div class="score-row" id="numScoreWrap">
+        <button class="nudge" id="btnMinus" onclick="nudge(-1)">-7</button>
+        <input type="text" id="scoreInput" inputmode="decimal" placeholder="輸入分數（必填）">
+        <button class="nudge" id="btnPlus" onclick="nudge(1)">+7</button>
+      </div>
+      <select id="rankSelect" style="display:none;">
+        <option>鑽石5</option><option>鑽石4</option><option>鑽石3</option><option>鑽石2</option><option>鑽石1</option>
+        <option selected>大師5</option><option>大師4</option><option>大師3</option><option>大師2</option><option>大師1</option>
+      </select>
+    </div>
+    <div class="row">
+      <div class="col">
+        <label>使用牌組</label>
+        <input type="text" id="myDeck" autocomplete="off" placeholder="打字搜尋">
+        <div class="dd-list" id="myDd"></div>
+      </div>
+      <div class="col">
+        <label>對手牌組</label>
+        <input type="text" id="oppDeck" autocomplete="off" value="未知" placeholder="打字搜尋">
+        <div class="dd-list" id="oppDd"></div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="col"><label>先 / 後攻</label><div class="seg">
+        <button id="tFirst" class="active-turn" onclick="setTurn('先')">先攻</button>
+        <button id="tSecond" onclick="setTurn('後')">後攻</button>
+      </div></div>
+      <div class="col"><label>勝負結果</label><div class="seg">
+        <button id="rWin" class="active-w" onclick="setRes('W')">勝 W</button>
+        <button id="rLose" onclick="setRes('L')">敗 L</button>
+      </div></div>
+    </div>
+    <div style="margin-bottom:6px;"><label>對局簡述</label><input type="text" id="noteInput" placeholder="選填"></div>
+    <div class="tag-bar" id="tagBar"></div>
+    <button class="submit-btn" id="submitBtn" onclick="submitMatch()">＋ 記錄這場對局</button>
+  </div>
+
+  <div class="card">
+    <div class="mu-head" onclick="toggleMatchups()">
+      <span>⚔️ 本月對陣勝率統計</span>
+      <span id="muArrow">▾ 展開</span>
+    </div>
+    <div id="muBody" style="display:none;margin-top:8px;"></div>
+  </div>
+
+  <div class="card">
+    <div class="filter-bar">
+      <input type="text" id="listFilter" placeholder="搜尋牌組或簡述" oninput="renderMatchList()">
+      <button class="unk-btn" id="unkBtn" onclick="toggleUnknownFilter()">只看未知</button>
+    </div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:6px;" id="listSub">最近對局（點選可編輯）</div>
+    <div id="matchList"></div>
+    <button class="more-btn" id="loadMoreBtn" style="display:none;" onclick="loadMoreMatches()">載入更多對局</button>
+  </div>
+
+  <!-- 編輯對局視窗 -->
+  <div class="modal-bg" id="editModal" onclick="if(event.target===this)closeEdit()">
+    <div class="modal">
+      <div style="font-weight:700;font-size:16px;margin-bottom:10px;">編輯對局</div>
+      <input type="hidden" id="eId">
+      <div style="margin-bottom:8px;">
+        <label id="eScoreLbl">分數 / 段位</label>
+        <div class="score-row" id="eNumWrap">
+          <button class="nudge" id="eBtnMinus" onclick="nudgeEdit(-1)">-7</button>
+          <input type="text" id="eScore" inputmode="decimal">
+          <button class="nudge" id="eBtnPlus" onclick="nudgeEdit(1)">+7</button>
+        </div>
+        <select id="eRankSelect" style="display:none;">
+          <option>鑽石5</option><option>鑽石4</option><option>鑽石3</option><option>鑽石2</option><option>鑽石1</option>
+          <option>大師5</option><option>大師4</option><option>大師3</option><option>大師2</option><option>大師1</option>
+        </select>
+      </div>
+      <div class="row"><div class="col"><label>使用牌組</label><input type="text" id="eMy" autocomplete="off"><div class="dd-list" id="eMyDd"></div></div>
+      <div class="col"><label>對手牌組</label><input type="text" id="eOpp" autocomplete="off"><div class="dd-list" id="eOppDd"></div></div></div>
+      <div class="row"><div class="col"><label>先/後</label><select id="eTurn"><option>先</option><option>後</option></select></div>
+      <div class="col"><label>輸贏</label><select id="eRes"><option>W</option><option>L</option></select></div></div>
+      <div style="margin-bottom:10px;"><label>對局簡述</label><input type="text" id="eNote"></div>
+      <div class="row" style="margin-bottom:0;">
+        <button class="sub-btn" style="flex:1;" onclick="closeEdit()">取消</button>
+        <button class="mode-btn" style="flex:1;background:#10B981;" onclick="saveEdit()">儲存修改</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 雲端連線設定視窗 -->
+  <div class="modal-bg" id="cfgModal" onclick="if(event.target===this && gasUrl && token)closeSettings()">
+    <div class="modal">
+      <div style="font-weight:700;font-size:16px;margin-bottom:10px;">⚙️ 雲端連線設定（只需設定一次）</div>
+      <div style="margin-bottom:8px;">
+        <label>Google Apps Script 網頁應用程式網址</label>
+        <input type="url" id="cfgUrl" placeholder="https://script.google.com/macros/s/.../exec">
+      </div>
+      <div style="margin-bottom:8px;">
+        <label>同步密鑰（SECRET_TOKEN）</label>
+        <input type="text" id="cfgToken" placeholder="預設 md2026">
+      </div>
+      <div style="margin-bottom:10px;">
+        <label>檢視月份（YYYYMM）</label>
+        <input type="text" id="cfgMonth" inputmode="numeric" placeholder="例如 202612">
+      </div>
+      <div class="hint">
+        • 設定將永久保存在本機 Safari，離線也能先記錄，有網路自動補傳。<br>
+        • 強烈建議點 Safari 下方「分享 → 加入主畫面」，之後點圖示 0.2 秒即可秒開！
+      </div>
+      <div class="row" style="margin-top:12px;margin-bottom:0;">
+        <button class="sub-btn" style="flex:1;" onclick="closeSettings()">關閉</button>
+        <button class="mode-btn" style="flex:1;background:#10B981;" onclick="saveSettings()">儲存並同步</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function() {
+    navigator.serviceWorker.register("./sw.js").catch(function() {});
+  });
+}
+
+var MODES = [
+  {k:"rating", n:"競等賽模式", lbl:"競等分數", step:7, base:1500, bg:"#111C1A"},
+  {k:"ladder", n:"天梯模式",   lbl:"目前段位", step:0, base:0,    bg:"#101726"},
+  {k:"dc",     n:"DC模式",     lbl:"DP 分數",  step:1000, base:15000, bg:"#1A1226"}
+];
+var QUICK_TAGS = ["吃G","卡手","後攻突破","失誤","對手投降","斷線"];
+var DEFAULT_DECKS = [
+  "光與暗儀式烙印","光與暗儀式黑魔導","光與暗儀式道化","光與暗儀式純軸",
+  "耀聖","耀聖殺手","獄神耀聖","殺手旋律","烙印","烙印星辰","星辰",
+  "神藝","獄神藝","絢嵐","十二獸絢嵐","巳劍","刻魔巳劍","烙印巳劍",
+  "K9VS","黯蜜","瑪麗絲","雷熱","原石青眼","青眼白龍","月光",
+  "閃刀姬","利西德","白森","刻魔白森","六花","六花聖天樹","天盃龍"
+];
+
+// 支援透過網址 hash 一鍵帶入設定：#url=...&token=...
+(function parseHashConfig() {
+  try {
+    var h = (location.hash || "").replace(/^#/, "");
+    if (!h) return;
+    var sp = new URLSearchParams(h);
+    var u = (sp.get("url") || "").trim();
+    var t = (sp.get("token") || "").trim();
+    if (u) localStorage.setItem("md_pwa_url", u);
+    if (t) localStorage.setItem("md_pwa_token", t);
+    if (u || t) history.replaceState(null, "", location.pathname + location.search);
+  } catch (e) {}
+})();
+
+var nowD = new Date();
+var defaultMonth = nowD.getFullYear() + String(nowD.getMonth()+1).padStart(2,"0");
+var todayStr = nowD.getFullYear() + "-" + String(nowD.getMonth()+1).padStart(2,"0") + "-" + String(nowD.getDate()).padStart(2,"0");
+
+var gasUrl = (localStorage.getItem("md_pwa_url") || "").trim();
+var token = (localStorage.getItem("md_pwa_token") || "").trim();
+var curMonth = (localStorage.getItem("md_pwa_month") || defaultMonth).trim() || defaultMonth;
+if (!/^\d{6}$/.test(curMonth)) curMonth = defaultMonth;
+var modeIdx = parseInt(localStorage.getItem("md_mode_idx") || "0", 10) % 3;
+
+var allDecks = DEFAULT_DECKS.slice(), myOrderedDecks = DEFAULT_DECKS.slice(), oppOrderedDecks = DEFAULT_DECKS.slice();
+var matchesByMode = { rating: [], ladder: [], dc: [] };
+var lastScoresByMode = { rating: "", ladder: "", dc: "" };
+var matches = [], curTurn = "先", curRes = "W";
+var onlyUnknown = false, visibleLimit = 20, muExpanded = false;
+var OUTBOX_KEY = "md_pwa_outbox_v1";
+var flushingOutbox = false;
+
+function cacheKeyForMonth(ym) { return "md_pwa_cache_v10_" + ym; }
+document.getElementById("monthLbl").textContent = curMonth;
+
+function escHtml(s){ return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
+function fmtNow(){ var d=new Date(), p=function(n){return (n<10?"0":"")+n;}; return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes()); }
+function showToast(msg){ var t=document.getElementById("toast"); t.textContent=msg; t.style.display="block"; clearTimeout(window._toastTid); window._toastTid=setTimeout(function(){t.style.display="none";},2200); }
+
+function loadOutbox(){ try{ var arr=JSON.parse(localStorage.getItem(OUTBOX_KEY)||"[]"); return Array.isArray(arr)?arr:[]; }catch(e){ return []; } }
+function saveOutbox(arr){ try{ localStorage.setItem(OUTBOX_KEY, JSON.stringify(arr)); }catch(e){} }
+
+function setSyncStatus(state, text) {
+  var el = document.getElementById("syncPill");
+  el.textContent = text;
+  el.className = "sync-pill" + (state === "ok" ? " ok" : (state === "warn" ? " warn" : ""));
+}
+
+function updateOutboxStatus() {
+  var q = loadOutbox();
+  if (q.length > 0) {
+    setSyncStatus("warn", (flushingOutbox ? "🟡 背景補傳中 (" : "🟠 待補傳 (") + q.length + " 筆 · 點此重試)");
+  }
+}
+
+function saveLocalCache() {
+  try {
+    localStorage.setItem(cacheKeyForMonth(curMonth), JSON.stringify({
+      mode: MODES[modeIdx].k,
+      matches_by_mode: matchesByMode,
+      last_scores_by_mode: lastScoresByMode,
+      decks: allDecks,
+      deck_order_my: myOrderedDecks,
+      deck_order_opp: oppOrderedDecks,
+      last_my_deck: document.getElementById("myDeck").value.trim(),
+      quick_tags: QUICK_TAGS
+    }));
+  } catch (e) {}
+}
+
+function initTags() {
+  document.getElementById("tagBar").innerHTML = QUICK_TAGS.map(function(t){
+    return "<button type='button' class='tag-chip' data-tag='"+escHtml(t)+"'>+"+escHtml(t)+"</button>";
+  }).join("");
+  Array.prototype.forEach.call(document.getElementById("tagBar").children, function(b){
+    b.onclick = function(){
+      var inp=document.getElementById("noteInput"), tag=b.getAttribute("data-tag"), cur=inp.value.trim();
+      inp.value = cur ? (cur.indexOf(tag)===-1 ? cur+" "+tag : cur) : tag;
+    };
+  });
+}
+initTags();
+
+function applyMode() {
+  var m = MODES[modeIdx];
+  document.body.className = "mode-" + m.k;
+  var metaT = document.getElementById("metaThemeColor");
+  if (metaT) metaT.setAttribute("content", m.bg);
+  document.getElementById("modeBtn").textContent = m.n;
+  document.getElementById("scoreLbl").textContent = m.lbl;
+  if (m.k === "ladder") {
+    document.getElementById("numScoreWrap").style.display = "none";
+    document.getElementById("rankSelect").style.display = "block";
+    var ls = lastScoresByMode.ladder || localStorage.getItem("md_last_score_ladder") || "";
+    if (ls) document.getElementById("rankSelect").value = ls;
+  } else {
+    document.getElementById("numScoreWrap").style.display = "flex";
+    document.getElementById("rankSelect").style.display = "none";
+    document.getElementById("btnMinus").textContent = "-" + m.step;
+    document.getElementById("btnPlus").textContent = "+" + m.step;
+    document.getElementById("scoreInput").value = "";
+  }
+}
+
+function hydrateState(res, isBoot) {
+  if (!res) return;
+  if (res.mode && isBoot) {
+    for (var i=0; i<MODES.length; i++) { if (MODES[i].k === res.mode) { modeIdx = i; break; } }
+    localStorage.setItem("md_mode_idx", modeIdx);
+  }
+  applyMode();
+  if (res.quick_tags && res.quick_tags.length) { QUICK_TAGS = res.quick_tags; initTags(); }
+  if (res.decks && res.decks.length) allDecks = res.decks;
+  myOrderedDecks = (res.deck_order_my && res.deck_order_my.length) ? res.deck_order_my : allDecks;
+  oppOrderedDecks = (res.deck_order_opp && res.deck_order_opp.length) ? res.deck_order_opp : allDecks;
+  if (res.matches_by_mode) {
+    matchesByMode = {
+      rating: res.matches_by_mode.rating || [],
+      ladder: res.matches_by_mode.ladder || [],
+      dc: res.matches_by_mode.dc || []
+    };
+  } else if (res.matches) {
+    matchesByMode[MODES[modeIdx].k] = res.matches;
+  }
+  if (res.last_scores_by_mode) lastScoresByMode = res.last_scores_by_mode;
+  matches = matchesByMode[MODES[modeIdx].k] || [];
+  var lastMy = res.last_my_deck || localStorage.getItem("md_last_my") || "";
+  if (lastMy && (!document.getElementById("myDeck").value || isBoot)) document.getElementById("myDeck").value = lastMy;
+  else if (allDecks.length && !document.getElementById("myDeck").value) document.getElementById("myDeck").value = allDecks[0];
+  if (MODES[modeIdx].k === "ladder") {
+    var ls = lastScoresByMode.ladder || res.last_score || localStorage.getItem("md_last_score_ladder") || "";
+    if (ls) document.getElementById("rankSelect").value = ls;
+  } else if (isBoot) {
+    document.getElementById("scoreInput").value = "";
+  }
+  renderStats();
+  saveLocalCache();
+}
+
+function apiPost(payload) {
+  return fetch(gasUrl, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(payload),
+    redirect: "follow"
+  }).then(function(r) { return r.json(); });
+}
+
+function enqueueOp(op) {
+  var q = loadOutbox();
+  q.push(op);
+  saveOutbox(q);
+  updateOutboxStatus();
+  flushOutbox();
+}
+
+function flushOutbox() {
+  if (flushingOutbox || !gasUrl || !token) return Promise.resolve();
+  var q = loadOutbox();
+  if (!q.length) return Promise.resolve();
+  flushingOutbox = true;
+  updateOutboxStatus();
+
+  function step() {
+    var curQ = loadOutbox();
+    if (!curQ.length) {
+      flushingOutbox = false;
+      setSyncStatus("ok", "🟢 已同步至雲端");
+      return Promise.resolve();
+    }
+    var head = curQ[0];
+    var body = Object.assign({ token: token }, head);
+    return apiPost(body).then(function(res) {
+      if (res && res.ok) {
+        var nextQ = loadOutbox();
+        nextQ.shift();
+        saveOutbox(nextQ);
+        updateOutboxStatus();
+        return step();
+      } else {
+        flushingOutbox = false;
+        setSyncStatus("warn", "⚠️ " + ((res && res.error) ? res.error : "同步受阻，點此重試"));
+      }
+    }).catch(function() {
+      flushingOutbox = false;
+      updateOutboxStatus();
+    });
+  }
+  return step();
+}
+
+function syncNow(bootMode) {
+  if (!gasUrl || !token) { openSettings(); return; }
+  setSyncStatus("", "🟡 雲端同步中...");
+  flushOutbox().then(function() {
+    if (loadOutbox().length > 0) return; // 尚有未送出離線資料，避免被舊雲端覆蓋
+    var reqMode = bootMode ? "" : MODES[modeIdx].k;
+    var sep = gasUrl.indexOf("?") === -1 ? "?" : "&";
+    var url = gasUrl + sep + "api=mobile_load&token=" + encodeURIComponent(token) + "&month=" + encodeURIComponent(curMonth) + "&mode=" + encodeURIComponent(reqMode);
+    return fetch(url, { method: "GET", redirect: "follow" })
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        if (!res || !res.ok) {
+          setSyncStatus("warn", "⚠️ " + ((res && res.error) ? res.error : "同步失敗"));
+          showToast(res ? res.error : "雲端連線失敗");
+          return;
+        }
+        hydrateState(res, bootMode);
+        setSyncStatus("ok", "🟢 已同步" + (res.from_cache ? " ⚡" : ""));
+      })
+      .catch(function() {
+        setSyncStatus("warn", "🟠 離線模式（記錄將暫存本機）");
+      });
+  });
+}
+
+function onSyncPillTap() {
+  if (loadOutbox().length > 0) {
+    flushOutbox();
+  } else {
+    syncNow(false);
+  }
+}
+
+function cycleMode() {
+  modeIdx = (modeIdx + 1) % 3;
+  localStorage.setItem("md_mode_idx", modeIdx);
+  applyMode();
+  matches = matchesByMode[MODES[modeIdx].k] || [];
+  visibleLimit = 20;
+  renderStats();
+  saveLocalCache();
+  if (gasUrl && token) {
+    apiPost({ token: token, action: "mobile_save_mode", mode: MODES[modeIdx].k }).catch(function() {});
+  }
+}
+
+function nudge(sign){ var m=MODES[modeIdx], inp=document.getElementById("scoreInput"), v=parseFloat(inp.value); if(isNaN(v)) v=m.base; v+=sign*m.step; inp.value=(m.k==="dc")?Math.round(v):v.toFixed(2); }
+function nudgeEdit(sign){ var m=MODES[modeIdx], inp=document.getElementById("eScore"), v=parseFloat(inp.value); if(isNaN(v)) v=m.base; v+=sign*m.step; inp.value=(m.k==="dc")?Math.round(v):v.toFixed(2); }
+function setTurn(v){ curTurn=v; document.getElementById("tFirst").className=(v==="先"?"active-turn":""); document.getElementById("tSecond").className=(v==="後"?"active-turn":""); }
+function setRes(v){ curRes=v; document.getElementById("rWin").className=(v==="W"?"active-w":""); document.getElementById("rLose").className=(v==="L"?"active-l":""); }
+function normDeckQ(s){ return String(s||"").trim().toLowerCase().replace(/已/g,"巳").replace(/臺/g,"台").replace(/剑/g,"劍").replace(/闪/g,"閃").replace(/龙/g,"龍").replace(/兽/g,"獸").replace(/风/g,"風").replace(/丽/g,"麗").replace(/丝/g,"絲").replace(/岚/g,"嵐").replace(/圣/g,"聖").replace(/狱/g,"獄").replace(/恶/g,"惡"); }
+
+function setupDD(inputId, listId, isOpp) {
+  var inp = document.getElementById(inputId), dd = document.getElementById(listId);
+  function render(q) {
+    var ordered = isOpp ? (oppOrderedDecks.length ? oppOrderedDecks : allDecks) : (myOrderedDecks.length ? myOrderedDecks : allDecks);
+    var base = ["未知"].concat(ordered).concat(isOpp ? ["其他"] : []);
+    var seen = {}, uniq = [];
+    base.forEach(function(d){ if (d && !seen[d]) { seen[d] = true; uniq.push(d); } });
+    var f;
+    if (!q) { f = uniq; }
+    else {
+      var nq = normDeckQ(q), exact = [], pref = [], sub = [];
+      uniq.forEach(function(d, idx){
+        var nd = normDeckQ(d);
+        if (nd === nq) exact.push(d);
+        else if (nd.indexOf(nq) === 0) pref.push({len:d.length, idx:idx, d:d});
+        else if (nd.indexOf(nq) !== -1) sub.push(d);
+      });
+      pref.sort(function(a,b){ return (a.len - b.len) || (a.idx - b.idx); });
+      f = exact.concat(pref.map(function(x){ return x.d; })).concat(sub);
+    }
+    dd.innerHTML = f.slice(0, 35).map(function(d){ return "<div class='dd-item'>"+escHtml(d)+"</div>"; }).join("");
+    dd.style.display = f.length ? "block" : "none";
+    Array.prototype.forEach.call(dd.children, function(el){
+      el.onclick = function(){
+        inp.value = el.textContent;
+        dd.style.display = "none";
+        if (!isOpp && inputId === "myDeck") localStorage.setItem("md_last_my", inp.value);
+      };
+    });
+  }
+  inp.addEventListener("focus", function(){ if (inp.value.trim() === "未知") { try { inp.select(); } catch(e) {} } render(""); });
+  inp.addEventListener("input", function(){ render(inp.value.trim()); });
+  document.addEventListener("click", function(e){ if (e.target !== inp && !dd.contains(e.target)) dd.style.display = "none"; });
+}
+setupDD("myDeck","myDd",false); setupDD("oppDeck","oppDd",true);
+setupDD("eMy","eMyDd",false); setupDD("eOpp","eOppDd",true);
+
+function toggleUnknownFilter(){ onlyUnknown=!onlyUnknown; visibleLimit=20; document.getElementById("unkBtn").className="unk-btn"+(onlyUnknown?" active":""); renderMatchList(); }
+function loadMoreMatches(){ visibleLimit += 30; renderMatchList(); }
+function toggleMatchups(){ muExpanded=!muExpanded; document.getElementById("muBody").style.display=muExpanded?"block":"none"; document.getElementById("muArrow").textContent=muExpanded?"▴ 收合":"▾ 展開"; }
+
+function renderMatchups() {
+  var tot = matches.length, byOpp = {}, grouped = {};
+  matches.forEach(function(m){
+    var od = m.opp_deck || "未知";
+    if (!byOpp[od]) byOpp[od] = {t:0,w:0,l:0,ft:0,fw:0,st:0,sw:0};
+    var e = byOpp[od]; e.t++;
+    if (m.result === "W") e.w++; else if (m.result === "L") e.l++;
+    if (m.turn === "先") { e.ft++; if (m.result === "W") e.fw++; } else if (m.turn === "後") { e.st++; if (m.result === "W") e.sw++; }
+  });
+  Object.keys(byOpp).forEach(function(k){
+    var v = byOpp[k], rate = tot ? v.t / tot : 0;
+    var tk = (k === "其他" || (tot > 0 && rate < 0.03)) ? "其他" : k;
+    if (!grouped[tk]) grouped[tk] = {t:0,w:0,l:0,ft:0,fw:0,st:0,sw:0};
+    var g = grouped[tk]; g.t+=v.t; g.w+=v.w; g.l+=v.l; g.ft+=v.ft; g.fw+=v.fw; g.st+=v.st; g.sw+=v.sw;
+  });
+  var rows = Object.keys(grouped).map(function(k){
+    var g = grouped[k], wr = (g.w + g.l) ? (g.w / (g.w + g.l) * 100) : 0;
+    return {d:k, t:g.t, rate:tot?(g.t/tot*100):0, wr:wr, fwr:g.ft?(g.fw/g.ft*100):null, swr:g.st?(g.sw/g.st*100):null};
+  }).sort(function(a,b){ if (a.d==="其他") return 1; if (b.d==="其他") return -1; return b.t - a.t || b.wr - a.wr; });
+  var html = rows.map(function(r){
+    var col = r.wr >= 50 ? "#34D399" : "#F87171";
+    var ft = r.fwr !== null ? ("先" + r.fwr.toFixed(0) + "%") : "先-";
+    var st = r.swr !== null ? ("後" + r.swr.toFixed(0) + "%") : "後-";
+    return "<div class='mu-row'><div><b>"+escHtml(r.d)+"</b> <span style='color:#94A3B8;'>("+r.t+"場 "+r.rate.toFixed(0)+"%)</span></div><div style='color:"+col+";font-weight:700;'>"+r.wr.toFixed(0)+"% <span style='color:#CBD5E1;font-weight:400;'>"+ft+" "+st+"</span></div></div>";
+  }).join("");
+  document.getElementById("muBody").innerHTML = html || "<div style='color:#94A3B8;font-size:13px;'>尚無對陣資料</div>";
+}
+
+function renderMatchList() {
+  var q = (document.getElementById("listFilter").value || "").trim().toLowerCase();
+  var indexed = matches.map(function(m,i){ return {m:m, no:i+1}; }).reverse();
+  var filtered = indexed.filter(function(item){
+    var m = item.m;
+    if (onlyUnknown && m.opp_deck !== "未知") return false;
+    if (q) { var hay = (m.my_deck+" "+m.opp_deck+" "+m.score+" "+m.note).toLowerCase(); if (hay.indexOf(q) === -1) return false; }
+    return true;
+  });
+  var shown = filtered.slice(0, visibleLimit);
+  var html = shown.map(function(item){
+    var m = item.m, cls = m.result === "W" ? "badge-w" : "badge-l";
+    var oppCls = m.opp_deck === "未知" ? "badge-unk" : "";
+    return "<div class='match-item'><div class='match-row-tap' data-id='"+escHtml(m.id)+"' style='flex:1;cursor:pointer;'><b>#"+item.no+"</b> "+escHtml(m.score)+" · "+escHtml(m.my_deck)+" vs <span class='"+oppCls+"'>"+escHtml(m.opp_deck)+"</span> ("+escHtml(m.turn)+") <span class='"+cls+"'>"+escHtml(m.result)+"</span></div><button class='del-btn' data-del='"+escHtml(m.id)+"'>✕</button></div>";
+  }).join("");
+  var box = document.getElementById("matchList");
+  box.innerHTML = html || "<div style='color:#94A3B8;text-align:center;padding:10px;'>尚無符合條件的紀錄</div>";
+  Array.prototype.forEach.call(box.querySelectorAll(".match-row-tap"), function(el){ el.onclick = function(){ openEdit(el.getAttribute("data-id")); }; });
+  Array.prototype.forEach.call(box.querySelectorAll(".del-btn"), function(el){ el.onclick = function(){ delMatch(el.getAttribute("data-del")); }; });
+  var mb = document.getElementById("loadMoreBtn");
+  mb.style.display = (filtered.length > shown.length) ? "block" : "none";
+  mb.textContent = "載入更多對局（剩餘 " + (filtered.length - shown.length) + " 場）";
+  document.getElementById("listSub").textContent = (onlyUnknown || q) ? ("符合 " + filtered.length + " / " + matches.length + " 場（點選可編輯）") : "最近對局（點選可編輯）";
+}
+
+function renderStats() {
+  var tot = matches.length, w=0, l=0, fw=0, fc=0, sw=0, sc=0, tf=0, ts=0, tw=0, tl=0;
+  matches.forEach(function(m){
+    if (m.result === "W") w++; else if (m.result === "L") l++;
+    if (m.turn === "先") { fc++; if (m.result === "W") fw++; } else if (m.turn === "後") { sc++; if (m.result === "W") sw++; }
+    if ((m.time || "").indexOf(todayStr) === 0) {
+      if (m.turn === "先") tf++; else if (m.turn === "後") ts++;
+      if (m.result === "W") tw++; else if (m.result === "L") tl++;
+    }
+  });
+  document.getElementById("stTot").textContent = tot;
+  document.getElementById("stWr").textContent = (w+l) ? ((w/(w+l)*100).toFixed(1)+"%") : "0%";
+  document.getElementById("stFwr").textContent = fc ? ((fw/fc*100).toFixed(1)+"%") : "0%";
+  document.getElementById("stSwr").textContent = sc ? ((sw/sc*100).toFixed(1)+"%") : "0%";
+  var fp = (tf+ts) ? (" ("+Math.round(tf/(tf+ts)*100)+"%)") : "";
+  var wp = (tw+tl) ? (" ("+Math.round(tw/(tw+tl)*100)+"%)") : "";
+  document.getElementById("todayBar").textContent = "本日先攻：" + tf + "先 " + ts + "後" + fp + " ｜ 本日勝率：" + tw + "W-" + tl + "L" + wp;
+  renderMatchups();
+  renderMatchList();
+}
+
+function submitMatch() {
+  if (!gasUrl || !token) { openSettings(); return; }
+  var m = MODES[modeIdx];
+  var score = m.k === "ladder" ? document.getElementById("rankSelect").value : document.getElementById("scoreInput").value.trim();
+  var myD = document.getElementById("myDeck").value.trim();
+  var oppD = document.getElementById("oppDeck").value.trim() || "未知";
+  if (m.k !== "ladder" && !score) { showToast("⚠️ 請先輸入「"+m.lbl+"」再記錄！"); document.getElementById("scoreInput").focus(); return; }
+  if (!myD) { showToast("請先選擇使用牌組"); return; }
+  var nowMs = Date.now();
+  var rec = {
+    id: "m_" + nowMs + "_" + Math.floor(Math.random() * 10000),
+    month: curMonth, mode: m.k, score: score, my_deck: myD, opp_deck: oppD,
+    turn: curTurn, result: curRes, note: document.getElementById("noteInput").value.trim(),
+    time: fmtNow(), source: "phone", updated_at: nowMs
+  };
+  matchesByMode[m.k] = matchesByMode[m.k] || [];
+  matchesByMode[m.k].push(rec);
+  matches = matchesByMode[m.k];
+  localStorage.setItem("md_last_my", myD);
+  if (m.k === "ladder") { lastScoresByMode.ladder = score; localStorage.setItem("md_last_score_ladder", score); }
+  else { document.getElementById("scoreInput").value = ""; }
+  document.getElementById("noteInput").value = "";
+  document.getElementById("oppDeck").value = "未知";
+  renderStats();
+  saveLocalCache();
+  showToast("✅ 已記錄（背景同步中）");
+  enqueueOp({ action: "mobile_add", match: rec });
+}
+
+function delMatch(id) {
+  if (!confirm("確定刪除這筆雲端對局？")) return;
+  var mk = MODES[modeIdx].k;
+  matchesByMode[mk] = (matchesByMode[mk] || []).filter(function(x){ return x.id !== id; });
+  matches = matchesByMode[mk];
+  renderStats();
+  saveLocalCache();
+  showToast("已刪除");
+  enqueueOp({ action: "mobile_delete", id: id, updated_at: Date.now() });
+}
+
+function openEdit(id) {
+  var m = matches.filter(function(x){ return x.id === id; })[0];
+  if (!m) return;
+  var modeObj = MODES[modeIdx];
+  document.getElementById("eId").value = m.id;
+  document.getElementById("eScoreLbl").textContent = modeObj.lbl;
+  if (modeObj.k === "ladder") {
+    document.getElementById("eNumWrap").style.display = "none";
+    var rSel = document.getElementById("eRankSelect"); rSel.style.display = "block"; rSel.value = m.score || "大師5";
+  } else {
+    document.getElementById("eNumWrap").style.display = "flex";
+    document.getElementById("eRankSelect").style.display = "none";
+    document.getElementById("eBtnMinus").textContent = "-" + modeObj.step;
+    document.getElementById("eBtnPlus").textContent = "+" + modeObj.step;
+    document.getElementById("eScore").value = m.score || "";
+  }
+  document.getElementById("eMy").value = m.my_deck || "";
+  document.getElementById("eOpp").value = m.opp_deck || "未知";
+  document.getElementById("eTurn").value = m.turn || "先";
+  document.getElementById("eRes").value = m.result || "W";
+  document.getElementById("eNote").value = m.note || "";
+  document.getElementById("editModal").style.display = "flex";
+}
+function closeEdit(){ document.getElementById("editModal").style.display = "none"; }
+
+function saveEdit() {
+  var modeObj = MODES[modeIdx];
+  var scVal = (modeObj.k === "ladder") ? document.getElementById("eRankSelect").value : document.getElementById("eScore").value.trim();
+  if (modeObj.k !== "ladder" && !scVal) { showToast("⚠️ 請先輸入「"+modeObj.lbl+"」再儲存！"); document.getElementById("eScore").focus(); return; }
+  var p = {
+    id: document.getElementById("eId").value, score: scVal,
+    my_deck: document.getElementById("eMy").value.trim(),
+    opp_deck: document.getElementById("eOpp").value.trim() || "未知",
+    turn: document.getElementById("eTurn").value, result: document.getElementById("eRes").value,
+    note: document.getElementById("eNote").value.trim(), updated_at: Date.now()
+  };
+  closeEdit();
+  for (var i=0; i<matches.length; i++) {
+    if (matches[i].id === p.id) {
+      matches[i].score=p.score; matches[i].my_deck=p.my_deck; matches[i].opp_deck=p.opp_deck;
+      matches[i].turn=p.turn; matches[i].result=p.result; matches[i].note=p.note;
+      break;
+    }
+  }
+  renderStats();
+  saveLocalCache();
+  showToast("✅ 已更新（背景同步中）");
+  enqueueOp({ action: "mobile_update", match: p });
+}
+
+function openSettings() {
+  document.getElementById("cfgUrl").value = gasUrl;
+  document.getElementById("cfgToken").value = token || "md2026";
+  document.getElementById("cfgMonth").value = curMonth;
+  document.getElementById("cfgModal").style.display = "flex";
+}
+function closeSettings() { document.getElementById("cfgModal").style.display = "none"; }
+function saveSettings() {
+  var u = document.getElementById("cfgUrl").value.trim();
+  var t = document.getElementById("cfgToken").value.trim();
+  var mo = document.getElementById("cfgMonth").value.trim();
+  if (!u || u.indexOf("http") !== 0) { showToast("請填入正確的 Google Apps Script 網址"); return; }
+  if (!t) { showToast("請填入同步密鑰"); return; }
+  if (!/^\d{6}$/.test(mo)) mo = defaultMonth;
+  gasUrl = u; token = t; curMonth = mo;
+  localStorage.setItem("md_pwa_url", gasUrl);
+  localStorage.setItem("md_pwa_token", token);
+  localStorage.setItem("md_pwa_month", curMonth);
+  document.getElementById("monthLbl").textContent = curMonth;
+  closeSettings();
+  syncNow(true);
+}
+
+window.addEventListener("online", function() { flushOutbox(); });
+document.addEventListener("visibilitychange", function() {
+  if (!document.hidden && gasUrl && token) {
+    if (loadOutbox().length > 0) flushOutbox();
+    else syncNow(false);
+  }
+});
+
+// 啟動即 0.2 秒秒開：先還原本機快取，再背景同步
+applyMode();
+try {
+  var rawC = localStorage.getItem(cacheKeyForMonth(curMonth));
+  if (rawC) hydrateState(JSON.parse(rawC), true);
+} catch (e) {}
+updateOutboxStatus();
+if (gasUrl && token) {
+  syncNow(true);
+} else {
+  openSettings();
+}
+</script>
+</body>
+</html>
