@@ -261,6 +261,30 @@ document.getElementById("monthLbl").textContent = curMonth;
 
 function escHtml(s){ return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
 function fmtNow(){ var d=new Date(), p=function(n){return (n<10?"0":"")+n;}; return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes()); }
+function normDatePrefix(s){
+  var str = String(s || "").trim();
+  if (!str) return "";
+  var p = function(n){ return (n < 10 ? "0" : "") + n; };
+  var m = str.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+  if (m) return m[1] + "-" + p(Number(m[2])) + "-" + p(Number(m[3]));
+  var mj = str.match(/[A-Za-z]{3}\s+([A-Za-z]{3})\s+(\d{1,2})\s+(\d{4})/);
+  if (mj) {
+    var mm = {jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12}[mj[1].toLowerCase()];
+    if (mm) return mj[3] + "-" + p(mm) + "-" + p(Number(mj[2]));
+  }
+  return str.slice(0, 10);
+}
+function sortBySeq(arr){
+  return (arr || []).map(function(it, idx){ return { it: it, idx: idx }; }).sort(function(a, b){
+    var sa = Number(a.it.seq) || 0, sb = Number(b.it.seq) || 0;
+    if (sa > 0 && sb > 0 && sa !== sb) return sa - sb;
+    if (sa > 0 && sb <= 0) return -1;
+    if (sa <= 0 && sb > 0) return 1;
+    var ta = String(a.it.time || ""), tb = String(b.it.time || "");
+    if (ta && tb && ta !== tb) return ta < tb ? -1 : 1;
+    return a.idx - b.idx;
+  }).map(function(p){ return p.it; });
+}
 function showToast(msg){ var t=document.getElementById("toast"); t.textContent=msg; t.style.display="block"; clearTimeout(window._toastTid); window._toastTid=setTimeout(function(){t.style.display="none";},2200); }
 
 function loadOutbox(){ try{ var arr=JSON.parse(localStorage.getItem(OUTBOX_KEY)||"[]"); return Array.isArray(arr)?arr:[]; }catch(e){ return []; } }
@@ -341,12 +365,12 @@ function hydrateState(res, isBoot) {
   oppOrderedDecks = (res.deck_order_opp && res.deck_order_opp.length) ? res.deck_order_opp : allDecks;
   if (res.matches_by_mode) {
     matchesByMode = {
-      rating: res.matches_by_mode.rating || [],
-      ladder: res.matches_by_mode.ladder || [],
-      dc: res.matches_by_mode.dc || []
+      rating: sortBySeq(res.matches_by_mode.rating),
+      ladder: sortBySeq(res.matches_by_mode.ladder),
+      dc: sortBySeq(res.matches_by_mode.dc)
     };
   } else if (res.matches) {
-    matchesByMode[MODES[modeIdx].k] = res.matches;
+    matchesByMode[MODES[modeIdx].k] = sortBySeq(res.matches);
   }
   if (res.last_scores_by_mode) lastScoresByMode = res.last_scores_by_mode;
   matches = matchesByMode[MODES[modeIdx].k] || [];
@@ -566,7 +590,7 @@ function renderStats() {
   matches.forEach(function(m){
     if (m.result === "W") w++; else if (m.result === "L") l++;
     if (m.turn === "先") { fc++; if (m.result === "W") fw++; } else if (m.turn === "後") { sc++; if (m.result === "W") sw++; }
-    if ((m.time || "").indexOf(todayStr) === 0) {
+    if (normDatePrefix(m.time) === todayStr) {
       if (m.turn === "先") tf++; else if (m.turn === "後") ts++;
       if (m.result === "W") tw++; else if (m.result === "L") tl++;
     }
