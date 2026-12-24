@@ -1,4 +1,4 @@
-const CACHE_NAME = "md-tracker-pwa-v10-3";
+const CACHE_NAME = "md-tracker-pwa-v10-4";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -28,15 +28,27 @@ self.addEventListener("fetch", (event) => {
 
   // App Shell 採 Cache-First + 背景靜默更新（達成 0.2 秒瞬開）
   event.respondWith(
-    caches.match(req).then((cached) => {
+    caches.match(req, { ignoreSearch: true }).then((cached) => {
       const netFetch = fetch(req).then((resp) => {
         if (resp && resp.status === 200 && resp.type === "basic") {
           const clone = resp.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
         }
         return resp;
-      }).catch(() => cached);
-      return cached || netFetch;
+      }).catch(() => {
+        if (cached) return cached;
+        if (req.mode === "navigate") {
+          return caches.match("./index.html", { ignoreSearch: true }).then(
+            (fallback) => fallback || new Response("Offline", { status: 503, statusText: "Offline" })
+          );
+        }
+        return new Response("Offline", { status: 503, statusText: "Offline" });
+      });
+      if (cached) {
+        event.waitUntil(netFetch);
+        return cached;
+      }
+      return netFetch;
     })
   );
 });

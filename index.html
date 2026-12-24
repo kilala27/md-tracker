@@ -96,6 +96,11 @@
         <button class="nudge" id="btnPlus" onclick="nudge(1)">+7</button>
       </div>
       <select id="rankSelect" style="display:none;">
+        <option>新手2</option><option>新手1</option>
+        <option>銅5</option><option>銅4</option><option>銅3</option><option>銅2</option><option>銅1</option>
+        <option>銀5</option><option>銀4</option><option>銀3</option><option>銀2</option><option>銀1</option>
+        <option>金5</option><option>金4</option><option>金3</option><option>金2</option><option>金1</option>
+        <option>白金5</option><option>白金4</option><option>白金3</option><option>白金2</option><option>白金1</option>
         <option>鑽石5</option><option>鑽石4</option><option>鑽石3</option><option>鑽石2</option><option>鑽石1</option>
         <option selected>大師5</option><option>大師4</option><option>大師3</option><option>大師2</option><option>大師1</option>
       </select>
@@ -158,6 +163,11 @@
           <button class="nudge" id="eBtnPlus" onclick="nudgeEdit(1)">+7</button>
         </div>
         <select id="eRankSelect" style="display:none;">
+          <option>新手2</option><option>新手1</option>
+          <option>銅5</option><option>銅4</option><option>銅3</option><option>銅2</option><option>銅1</option>
+          <option>銀5</option><option>銀4</option><option>銀3</option><option>銀2</option><option>銀1</option>
+          <option>金5</option><option>金4</option><option>金3</option><option>金2</option><option>金1</option>
+          <option>白金5</option><option>白金4</option><option>白金3</option><option>白金2</option><option>白金1</option>
           <option>鑽石5</option><option>鑽石4</option><option>鑽石3</option><option>鑽石2</option><option>鑽石1</option>
           <option>大師5</option><option>大師4</option><option>大師3</option><option>大師2</option><option>大師1</option>
         </select>
@@ -184,7 +194,7 @@
       </div>
       <div style="margin-bottom:8px;">
         <label>同步密鑰（SECRET_TOKEN）</label>
-        <input type="text" id="cfgToken" placeholder="預設 md2026">
+        <input type="password" id="cfgToken" placeholder="請輸入自訂密鑰">
       </div>
       <div style="margin-bottom:10px;">
         <label>檢視月份（YYYYMM）</label>
@@ -224,7 +234,27 @@ var DEFAULT_DECKS = [
   "閃刀姬","利西德","白森","刻魔白森","六花","六花聖天樹","天盃龍"
 ];
 
-// 支援透過網址 hash 一鍵帶入設定：#url=...&token=...
+function isValidGasUrl(u) {
+  try {
+    var parsed = new URL(u);
+    return parsed.protocol === "https:" && parsed.hostname === "script.google.com";
+  } catch (e) {
+    return false;
+  }
+}
+
+function getCurrentMonthStr() {
+  var d = new Date();
+  return d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0");
+}
+
+function getTodayStr() {
+  var d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+
+// 支援透過網址 hash 預填設定，但必須經使用者確認且驗證網址為 https://script.google.com，防止惡意連結覆寫竊密
+var pendingHashCfg = null;
 (function parseHashConfig() {
   try {
     var h = (location.hash || "").replace(/^#/, "");
@@ -232,21 +262,23 @@ var DEFAULT_DECKS = [
     var sp = new URLSearchParams(h);
     var u = (sp.get("url") || "").trim();
     var t = (sp.get("token") || "").trim();
-    if (u) localStorage.setItem("md_pwa_url", u);
-    if (t) localStorage.setItem("md_pwa_token", t);
-    if (u || t) history.replaceState(null, "", location.pathname + location.search);
+    if (u || t) {
+      history.replaceState(null, "", location.pathname + location.search);
+      if (u && !isValidGasUrl(u)) return;
+      pendingHashCfg = { url: u, token: t };
+    }
   } catch (e) {}
 })();
 
-var nowD = new Date();
-var defaultMonth = nowD.getFullYear() + String(nowD.getMonth()+1).padStart(2,"0");
-var todayStr = nowD.getFullYear() + "-" + String(nowD.getMonth()+1).padStart(2,"0") + "-" + String(nowD.getDate()).padStart(2,"0");
-
+var defaultMonth = getCurrentMonthStr();
 var gasUrl = (localStorage.getItem("md_pwa_url") || "").trim();
 var token = (localStorage.getItem("md_pwa_token") || "").trim();
-var curMonth = (localStorage.getItem("md_pwa_month") || defaultMonth).trim() || defaultMonth;
-if (!/^\d{6}$/.test(curMonth)) curMonth = defaultMonth;
-var modeIdx = parseInt(localStorage.getItem("md_mode_idx") || "0", 10) % 3;
+var savedMonth = (localStorage.getItem("md_pwa_month") || "").trim();
+var savedMonthAuto = localStorage.getItem("md_pwa_month_manual") !== "1";
+var curMonth = (!savedMonthAuto && /^\d{6}$/.test(savedMonth)) ? savedMonth : defaultMonth;
+var rawModeIdx = parseInt(localStorage.getItem("md_mode_idx") || "0", 10);
+var modeIdx = Number.isInteger(rawModeIdx) ? ((rawModeIdx % 3) + 3) % 3 : 0;
+var submittingLock = false;
 
 var allDecks = DEFAULT_DECKS.slice(), myOrderedDecks = DEFAULT_DECKS.slice(), oppOrderedDecks = DEFAULT_DECKS.slice();
 var matchesByMode = { rating: [], ladder: [], dc: [] };
@@ -428,8 +460,19 @@ function flushOutbox() {
         updateOutboxStatus();
         return step();
       } else {
+        var errTxt = (res && res.error) ? String(res.error) : "";
+        var isRetryable = !errTxt || errTxt.indexOf("忙碌") !== -1 || errTxt.indexOf("密鑰") !== -1;
+        if (!isRetryable) {
+          // 不可重試的過期／無效操作直接移出佇列，避免永久阻擋後續對局同步
+          var dropQ = loadOutbox();
+          dropQ.shift();
+          saveOutbox(dropQ);
+          updateOutboxStatus();
+          showToast("⚠️ 略過無效離線操作：" + errTxt);
+          return step();
+        }
         flushingOutbox = false;
-        setSyncStatus("warn", "⚠️ " + ((res && res.error) ? res.error : "同步受阻，點此重試"));
+        setSyncStatus("warn", "⚠️ " + (errTxt || "同步受阻，點此重試"));
       }
     }).catch(function() {
       flushingOutbox = false;
@@ -441,18 +484,27 @@ function flushOutbox() {
 
 function syncNow(bootMode) {
   if (!gasUrl || !token) { openSettings(); return; }
+  if (localStorage.getItem("md_pwa_month_manual") !== "1") {
+    var nowYm = getCurrentMonthStr();
+    if (curMonth !== nowYm) {
+      curMonth = nowYm;
+      document.getElementById("monthLbl").textContent = curMonth;
+    }
+  }
   setSyncStatus("", "🟡 雲端同步中...");
   flushOutbox().then(function() {
     if (loadOutbox().length > 0) return; // 尚有未送出離線資料，避免被舊雲端覆蓋
     var reqMode = bootMode ? "" : MODES[modeIdx].k;
-    var sep = gasUrl.indexOf("?") === -1 ? "?" : "&";
-    var url = gasUrl + sep + "api=mobile_load&token=" + encodeURIComponent(token) + "&month=" + encodeURIComponent(curMonth) + "&mode=" + encodeURIComponent(reqMode);
-    return fetch(url, { method: "GET", redirect: "follow" })
-      .then(function(r) { return r.json(); })
+    // 改用 POST Body 傳遞密鑰，避免 Token 出現在 URL Query String
+    return apiPost({ token: token, action: "mobile_load", month: curMonth, mode: reqMode })
       .then(function(res) {
         if (!res || !res.ok) {
-          setSyncStatus("warn", "⚠️ " + ((res && res.error) ? res.error : "同步失敗"));
-          showToast(res ? res.error : "雲端連線失敗");
+          var errMsg = (res && res.error) ? String(res.error) : "同步失敗";
+          if (errMsg.indexOf("未知操作") !== -1) {
+            errMsg = "請先更新並重新部署新版 Google Apps Script";
+          }
+          setSyncStatus("warn", "⚠️ " + errMsg);
+          showToast(errMsg);
           return;
         }
         hydrateState(res, bootMode);
@@ -586,11 +638,12 @@ function renderMatchList() {
 }
 
 function renderStats() {
+  var curToday = getTodayStr();
   var tot = matches.length, w=0, l=0, fw=0, fc=0, sw=0, sc=0, tf=0, ts=0, tw=0, tl=0;
   matches.forEach(function(m){
     if (m.result === "W") w++; else if (m.result === "L") l++;
     if (m.turn === "先") { fc++; if (m.result === "W") fw++; } else if (m.turn === "後") { sc++; if (m.result === "W") sw++; }
-    if (normDatePrefix(m.time) === todayStr) {
+    if (normDatePrefix(m.time) === curToday) {
       if (m.turn === "先") tf++; else if (m.turn === "後") ts++;
       if (m.result === "W") tw++; else if (m.result === "L") tl++;
     }
@@ -607,6 +660,7 @@ function renderStats() {
 }
 
 function submitMatch() {
+  if (submittingLock) return;
   if (!gasUrl || !token) { openSettings(); return; }
   var m = MODES[modeIdx];
   var score = m.k === "ladder" ? document.getElementById("rankSelect").value : document.getElementById("scoreInput").value.trim();
@@ -614,6 +668,14 @@ function submitMatch() {
   var oppD = document.getElementById("oppDeck").value.trim() || "未知";
   if (m.k !== "ladder" && !score) { showToast("⚠️ 請先輸入「"+m.lbl+"」再記錄！"); document.getElementById("scoreInput").focus(); return; }
   if (!myD) { showToast("請先選擇使用牌組"); return; }
+  submittingLock = true;
+  var sBtn = document.getElementById("submitBtn");
+  if (sBtn) sBtn.disabled = true;
+  setTimeout(function() { submittingLock = false; if (sBtn) sBtn.disabled = false; }, 600);
+  if (localStorage.getItem("md_pwa_month_manual") !== "1") {
+    curMonth = getCurrentMonthStr();
+    document.getElementById("monthLbl").textContent = curMonth;
+  }
   var nowMs = Date.now();
   var rec = {
     id: "m_" + nowMs + "_" + Math.floor(Math.random() * 10000),
@@ -654,7 +716,19 @@ function openEdit(id) {
   document.getElementById("eScoreLbl").textContent = modeObj.lbl;
   if (modeObj.k === "ladder") {
     document.getElementById("eNumWrap").style.display = "none";
-    var rSel = document.getElementById("eRankSelect"); rSel.style.display = "block"; rSel.value = m.score || "大師5";
+    var rSel = document.getElementById("eRankSelect"); rSel.style.display = "block";
+    var targetRank = m.score || "大師5";
+    var hasOpt = false;
+    for (var oi = 0; oi < rSel.options.length; oi++) {
+      if (rSel.options[oi].value === targetRank) { hasOpt = true; break; }
+    }
+    if (!hasOpt && targetRank) {
+      var optEl = document.createElement("option");
+      optEl.value = targetRank;
+      optEl.textContent = targetRank;
+      rSel.insertBefore(optEl, rSel.firstChild);
+    }
+    rSel.value = targetRank;
   } else {
     document.getElementById("eNumWrap").style.display = "flex";
     document.getElementById("eRankSelect").style.display = "none";
@@ -674,7 +748,7 @@ function closeEdit(){ document.getElementById("editModal").style.display = "none
 function saveEdit() {
   var modeObj = MODES[modeIdx];
   var scVal = (modeObj.k === "ladder") ? document.getElementById("eRankSelect").value : document.getElementById("eScore").value.trim();
-  if (modeObj.k !== "ladder" && !scVal) { showToast("⚠️ 請先輸入「"+modeObj.lbl+"」再儲存！"); document.getElementById("eScore").focus(); return; }
+  if (!scVal) { showToast("⚠️ 請先選擇／輸入「"+modeObj.lbl+"」再儲存！"); if (modeObj.k !== "ladder") document.getElementById("eScore").focus(); return; }
   var p = {
     id: document.getElementById("eId").value, score: scVal,
     my_deck: document.getElementById("eMy").value.trim(),
@@ -697,23 +771,29 @@ function saveEdit() {
 }
 
 function openSettings() {
-  document.getElementById("cfgUrl").value = gasUrl;
-  document.getElementById("cfgToken").value = token || "md2026";
+  document.getElementById("cfgUrl").value = (pendingHashCfg && pendingHashCfg.url) ? pendingHashCfg.url : gasUrl;
+  document.getElementById("cfgToken").value = (pendingHashCfg && pendingHashCfg.token) ? pendingHashCfg.token : token;
   document.getElementById("cfgMonth").value = curMonth;
   document.getElementById("cfgModal").style.display = "flex";
 }
-function closeSettings() { document.getElementById("cfgModal").style.display = "none"; }
+function closeSettings() {
+  pendingHashCfg = null;
+  document.getElementById("cfgModal").style.display = "none";
+}
 function saveSettings() {
   var u = document.getElementById("cfgUrl").value.trim();
   var t = document.getElementById("cfgToken").value.trim();
   var mo = document.getElementById("cfgMonth").value.trim();
-  if (!u || u.indexOf("http") !== 0) { showToast("請填入正確的 Google Apps Script 網址"); return; }
+  if (!u || !isValidGasUrl(u)) { showToast("網址必須為 https://script.google.com/ 開頭"); return; }
   if (!t) { showToast("請填入同步密鑰"); return; }
-  if (!/^\d{6}$/.test(mo)) mo = defaultMonth;
+  var curYm = getCurrentMonthStr();
+  if (!/^\d{6}$/.test(mo)) mo = curYm;
   gasUrl = u; token = t; curMonth = mo;
+  pendingHashCfg = null;
   localStorage.setItem("md_pwa_url", gasUrl);
   localStorage.setItem("md_pwa_token", token);
   localStorage.setItem("md_pwa_month", curMonth);
+  localStorage.setItem("md_pwa_month_manual", mo === curYm ? "0" : "1");
   document.getElementById("monthLbl").textContent = curMonth;
   closeSettings();
   syncNow(true);
@@ -734,7 +814,10 @@ try {
   if (rawC) hydrateState(JSON.parse(rawC), true);
 } catch (e) {}
 updateOutboxStatus();
-if (gasUrl && token) {
+if (pendingHashCfg) {
+  showToast("偵測到配對連結，請確認網址與密鑰後點擊儲存");
+  openSettings();
+} else if (gasUrl && token) {
   syncNow(true);
 } else {
   openSettings();
